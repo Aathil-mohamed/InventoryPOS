@@ -1,7 +1,9 @@
+using System.Data;
 using System.Linq.Expressions;
 using InventoryPOS.Application.Interfaces;
 using InventoryPOS.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace InventoryPOS.Persistence.Repositories;
 
@@ -51,6 +53,8 @@ public class Repository<T> : IRepository<T> where T : BaseEntity
 public class UnitOfWork : IUnitOfWork
 {
     private readonly ApplicationDbContext _context;
+    private IDbContextTransaction? _currentTransaction;
+    private static long _sqliteCounter = 0;
 
     public UnitOfWork(ApplicationDbContext context)
     {
@@ -80,13 +84,89 @@ public class UnitOfWork : IUnitOfWork
     public IRepository<AuditLog> AuditLogs { get; }
     public IRepository<SystemSetting> SystemSettings { get; }
 
-    public async Task<int> SaveChangesAsync()
+    public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return await _context.SaveChangesAsync();
+        return await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        if (_currentTransaction != null) return;
+        _currentTransaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+    }
+
+    public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            if (_currentTransaction != null)
+            {
+                await _currentTransaction.CommitAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            if (_currentTransaction != null)
+            {
+                await _currentTransaction.DisposeAsync();
+                _currentTransaction = null;
+            }
+        }
+    }
+
+    public async Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            if (_currentTransaction != null)
+            {
+                await _currentTransaction.RollbackAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            if (_currentTransaction != null)
+            {
+                await _currentTransaction.DisposeAsync();
+                _currentTransaction = null;
+            }
+        }
+    }
+
+    public async Task<string> GenerateInvoiceNumberAsync(CancellationToken cancellationToken = default)
+    {
+        long sequenceNumber;
+
+        if (_context.Database.IsSqlServer())
+        {
+            var conn = _context.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open)
+            {
+                await conn.OpenAsync(cancellationToken);
+            }
+
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT NEXT VALUE FOR InvoiceSequence";
+            if (_currentTransaction != null)
+            {
+                cmd.Transaction = _currentTransaction.GetDbTransaction();
+            }
+
+            var result = await cmd.ExecuteScalarAsync(cancellationToken);
+            sequenceNumber = Convert.ToInt64(result);
+        }
+        else
+        {
+            sequenceNumber = Interlocked.Increment(ref _sqliteCounter);
+        }
+
+        return $"INV-{DateTime.UtcNow:yyyyMMdd}-{sequenceNumber:D6}";
     }
 
     public void Dispose()
     {
+        _currentTransaction?.Dispose();
         _context.Dispose();
     }
 }

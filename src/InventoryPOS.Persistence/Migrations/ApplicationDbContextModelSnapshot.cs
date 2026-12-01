@@ -22,6 +22,8 @@ namespace InventoryPOS.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.HasSequence("InvoiceSequence");
+
             modelBuilder.Entity("InventoryPOS.Domain.Entities.AuditLog", b =>
                 {
                     b.Property<int>("Id")
@@ -188,9 +190,11 @@ namespace InventoryPOS.Persistence.Migrations
 
                     b.Property<string>("Phone")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Phone");
 
                     b.ToTable("Customers");
                 });
@@ -307,10 +311,15 @@ namespace InventoryPOS.Persistence.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<int>("ReorderLevel")
                         .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("SKU")
                         .IsRequired()
@@ -336,6 +345,8 @@ namespace InventoryPOS.Persistence.Migrations
                     b.HasIndex("BrandId");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("Name");
 
                     b.HasIndex("SKU")
                         .IsUnique();
@@ -521,6 +532,8 @@ namespace InventoryPOS.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CashierId");
+
+                    b.HasIndex("CreatedAt");
 
                     b.HasIndex("CustomerId");
 

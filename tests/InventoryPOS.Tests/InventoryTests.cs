@@ -44,8 +44,8 @@ public class InventoryTests
     }
 
     [Theory]
-    [InlineData(100.00, 0.18, 10.00, 108.00)]
-    [InlineData(500.00, 0.18, 50.00, 540.00)]
+    [InlineData(100.00, 0.15, 10.00, 105.00)]
+    [InlineData(500.00, 0.20, 50.00, 550.00)]
     public void CartCalculation_ShouldComputeGrandTotalAccurately(decimal subTotal, decimal taxRate, decimal discount, decimal expectedGrandTotal)
     {
         // Act

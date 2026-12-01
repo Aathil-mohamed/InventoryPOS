@@ -6,14 +6,21 @@
 [Oo]ut/
 [Ll]og/
 logs/
+*.log
 
-# Visual Studio files
+# Visual Studio & VS Code files
 .vs/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
 *.user
 *.suo
 *.userosscache
 *.sln.docstates
 *.userprefs
+*.rsuser
 
 # NuGet
 *.nupkg
@@ -51,14 +58,23 @@ $RECYCLE.BIN/
 .AppleDouble
 .LSOverride
 
+# Local database files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.mdf
+*.ldf
+
 # EF Core Migrations (keep source, ignore snapshots from auto-gen if needed)
 # Uncomment below ONLY if you want to ignore migrations:
 # src/*/Migrations/
 
 # Environment / Secrets
 *.env
-appsettings.Development.json
-appsettings.Local.json
+appsettings.*.json
+!appsettings.json
 secrets.json
 
 # Test results
@@ -75,10 +91,12 @@ coverage/
 .cache/
 
 # ClickOnce manifests
-*.application
+# *.application (commented to prevent ignoring InventoryPOS.Application project)
 *.manifest
 
-# Backup files
+# Backup & temporary files
 *.bak
 *.tmp
 *.orig
+*.swp
+*~

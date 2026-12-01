@@ -1,10 +1,13 @@
+using System.IO;
 using System.Windows;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using InventoryPOS.Application.Interfaces;
 using InventoryPOS.Infrastructure.Services;
 using InventoryPOS.Persistence;
 using InventoryPOS.Persistence.Repositories;
+using InventoryPOS.UI.Converters;
 using InventoryPOS.UI.ViewModels;
 using InventoryPOS.UI.Views;
 using Serilog;
@@ -14,6 +17,7 @@ namespace InventoryPOS.UI;
 public partial class App : System.Windows.Application
 {
     public static IServiceProvider ServiceProvider { get; private set; } = null!;
+    public static IConfiguration Configuration { get; private set; } = null!;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -26,8 +30,15 @@ public partial class App : System.Windows.Application
 
         Log.Information("Starting Enterprise Inventory & POS Management System...");
 
+        // Load Configuration from appsettings.json
+        var builder = new ConfigurationBuilder()
+            .SetBasePath(AppDomain.CurrentDomain.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
+
+        Configuration = builder.Build();
+
         var serviceCollection = new ServiceCollection();
-        ConfigureServices(serviceCollection);
+        ConfigureServices(serviceCollection, Configuration);
 
         ServiceProvider = serviceCollection.BuildServiceProvider();
 
@@ -38,7 +49,11 @@ public partial class App : System.Windows.Application
             {
                 var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
                 var authService = scope.ServiceProvider.GetRequiredService<IAuthenticationService>();
-                await DbInitializer.SeedAsync(dbContext, authService);
+                await DbInitializer.SeedAsync(dbContext, authService, Configuration);
+
+                var settingsService = scope.ServiceProvider.GetRequiredService<ISettingsService>();
+                await settingsService.RefreshCacheAsync();
+                CurrencyConverter.Initialize(settingsService);
             }
         }
         catch (Exception ex)
@@ -60,8 +75,23 @@ public partial class App : System.Windows.Application
                     var unitOfWork = ServiceProvider.GetRequiredService<IUnitOfWork>();
                     var barcodeService = ServiceProvider.GetRequiredService<IBarcodeService>();
                     var authService = ServiceProvider.GetRequiredService<IAuthenticationService>();
+                    var saleService = ServiceProvider.GetRequiredService<ISaleService>();
+                    var productService = ServiceProvider.GetRequiredService<IProductService>();
+                    var customerService = ServiceProvider.GetRequiredService<ICustomerService>();
+                    var settingsService = ServiceProvider.GetRequiredService<ISettingsService>();
+                    var inventoryService = ServiceProvider.GetRequiredService<IInventoryService>();
 
-                    var mainViewModel = new MainViewModel(unitOfWork, barcodeService, authService, user);
+                    var mainViewModel = new MainViewModel(
+                        unitOfWork,
+                        barcodeService,
+                        authService,
+                        saleService,
+                        productService,
+                        customerService,
+                        settingsService,
+                        inventoryService,
+                        user);
+
                     var mainWindow = new Views.MainWindow { DataContext = mainViewModel };
 
                     System.Windows.Application.Current.MainWindow = mainWindow;
@@ -80,16 +110,26 @@ public partial class App : System.Windows.Application
         loginWindow.Show();
     }
 
-    private void ConfigureServices(IServiceCollection services)
+    private void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
-        // Entity Framework Core SQL Server Context
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseSqlServer("Server=localhost;Database=InventoryPOS_Db;Trusted_Connection=True;TrustServerCertificate=True;"));
+        services.AddSingleton<IConfiguration>(configuration);
 
-        // Application & Persistence Services
+        // Entity Framework Core SQL Server Context loaded from Configuration
+        var connectionString = configuration.GetConnectionString("Default")
+            ?? throw new InvalidOperationException("Connection string 'Default' was not found in appsettings.json.");
+
+        services.AddDbContext<ApplicationDbContext>(options =>
+            options.UseSqlServer(connectionString));
+
+        // Application & Infrastructure Services
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IAuthenticationService, AuthenticationService>();
         services.AddScoped<IBarcodeService, BarcodeService>();
+        services.AddSingleton<ISettingsService, SettingsService>();
+        services.AddScoped<ISaleService, SaleService>();
+        services.AddScoped<IProductService, ProductService>();
+        services.AddScoped<IInventoryService, InventoryService>();
+        services.AddScoped<ICustomerService, CustomerService>();
 
         // ViewModels
         services.AddTransient<LoginViewModel>();

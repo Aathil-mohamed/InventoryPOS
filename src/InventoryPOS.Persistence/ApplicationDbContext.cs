@@ -51,15 +51,35 @@ public class ApplicationDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<Product>()
+            .HasIndex(p => p.Name);
+
+        modelBuilder.Entity<Product>()
             .HasIndex(p => p.Barcode);
+
+        modelBuilder.Entity<Product>()
+            .Property(p => p.RowVersion)
+            .IsRowVersion();
 
         modelBuilder.Entity<Sale>()
             .HasIndex(s => s.InvoiceNumber)
             .IsUnique();
 
+        modelBuilder.Entity<Sale>()
+            .HasIndex(s => s.CreatedAt);
+
+        modelBuilder.Entity<Customer>()
+            .HasIndex(c => c.Phone);
+
         modelBuilder.Entity<PurchaseOrder>()
             .HasIndex(po => po.OrderNumber)
             .IsUnique();
+
+        if (Database.IsSqlServer())
+        {
+            modelBuilder.HasSequence<long>("InvoiceSequence")
+                .StartsAt(1)
+                .IncrementsBy(1);
+        }
 
         // Precision mapping for currency
         foreach (var property in modelBuilder.Model.GetEntityTypes()
@@ -68,6 +88,32 @@ public class ApplicationDbContext : DbContext
         {
             property.SetPrecision(18);
             property.SetScale(2);
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        UpdateRowVersionForNonSqlServer();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        UpdateRowVersionForNonSqlServer();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void UpdateRowVersionForNonSqlServer()
+    {
+        if (Database.ProviderName != null && !Database.IsSqlServer())
+        {
+            foreach (var entry in ChangeTracker.Entries<Product>())
+            {
+                if (entry.State == EntityState.Added || entry.State == EntityState.Modified)
+                {
+                    entry.Entity.RowVersion = Guid.NewGuid().ToByteArray();
+                }
+            }
         }
     }
 }

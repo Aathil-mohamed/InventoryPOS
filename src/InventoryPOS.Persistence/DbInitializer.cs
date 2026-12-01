@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using InventoryPOS.Application.Common;
 using InventoryPOS.Application.Interfaces;
 using InventoryPOS.Domain.Entities;
 using InventoryPOS.Domain.Enums;
@@ -7,9 +9,34 @@ namespace InventoryPOS.Persistence;
 
 public static class DbInitializer
 {
-    public static async Task SeedAsync(ApplicationDbContext context, IAuthenticationService authService)
+    public static async Task SeedAsync(
+        ApplicationDbContext context,
+        IAuthenticationService authService,
+        IConfiguration? configuration = null)
     {
-        await context.Database.EnsureCreatedAsync();
+        await context.Database.MigrateAsync();
+
+        // Seed System Settings
+        if (!await context.SystemSettings.AnyAsync())
+        {
+            var vatRateVal = configuration?["Store:VatRate"] ?? configuration?["VatRate"] ?? string.Empty;
+            var currencyVal = configuration?["Store:CurrencySymbol"] ?? configuration?["CurrencySymbol"] ?? string.Empty;
+            var storeName = configuration?["Store:StoreName"] ?? "InventoryPOS Retail";
+            var storeAddr = configuration?["Store:Address"] ?? string.Empty;
+            var storePhone = configuration?["Store:Phone"] ?? string.Empty;
+
+            var defaultSettings = new List<SystemSetting>
+            {
+                new() { Key = SettingKeys.VatRate, Value = vatRateVal, Category = "Tax" },
+                new() { Key = SettingKeys.CurrencySymbol, Value = currencyVal, Category = "Currency" },
+                new() { Key = SettingKeys.StoreName, Value = storeName, Category = "Store" },
+                new() { Key = SettingKeys.StoreAddress, Value = storeAddr, Category = "Store" },
+                new() { Key = SettingKeys.StorePhone, Value = storePhone, Category = "Store" }
+            };
+
+            await context.SystemSettings.AddRangeAsync(defaultSettings);
+            await context.SaveChangesAsync();
+        }
 
         // Seed Default Users if none exist
         if (!await context.Users.AnyAsync())

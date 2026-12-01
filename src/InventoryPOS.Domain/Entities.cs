@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using InventoryPOS.Domain.Enums;
 
 namespace InventoryPOS.Domain.Entities;
@@ -74,6 +75,8 @@ public class Product : BaseEntity
     public DateTime? ExpiryDate { get; set; }
     public DateTime? ManufacturingDate { get; set; }
     public string? ImagePath { get; set; }
+    [Timestamp]
+    public byte[]? RowVersion { get; set; }
     public ICollection<InventoryLog> InventoryLogs { get; set; } = new List<InventoryLog>();
 }
 

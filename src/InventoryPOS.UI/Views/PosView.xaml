@@ -38,7 +38,7 @@
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}" Foreground="#0F172A" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding SKU}" Foreground="#64748B" FontSize="11" Margin="0,2,0,5"/>
-                                        <TextBlock Text="{Binding SellingPrice, StringFormat='Rs. {0:N2}'}" Foreground="#0284C7" FontWeight="Bold" FontSize="16"/>
+                                        <TextBlock Text="{Binding SellingPrice, Converter={StaticResource CurrencyConverter}}" Foreground="#0284C7" FontWeight="Bold" FontSize="16"/>
                                         <TextBlock Text="{Binding CurrentStock, StringFormat='Stock: {0}'}" Foreground="#334155" FontSize="11" Margin="0,2,0,10"/>
                                         <Button Content="Add to Cart" Command="{Binding DataContext.AddToCartCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" Height="32" Background="#2563EB" Foreground="White" FontWeight="Bold" BorderThickness="0" Cursor="Hand"/>
@@ -67,8 +67,8 @@
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Item" Binding="{Binding Product.Name}" Width="*"/>
                             <DataGridTextColumn Header="Qty" Binding="{Binding Quantity}" Width="50"/>
-                            <DataGridTextColumn Header="Price (LKR)" Binding="{Binding UnitPrice, StringFormat={}{0:N2}}" Width="85"/>
-                            <DataGridTextColumn Header="Total (LKR)" Binding="{Binding TotalPrice, StringFormat={}{0:N2}}" Width="95"/>
+                            <DataGridTextColumn Header="Price" Binding="{Binding UnitPrice, Converter={StaticResource CurrencyConverter}}" Width="85"/>
+                            <DataGridTextColumn Header="Total" Binding="{Binding TotalPrice, Converter={StaticResource CurrencyConverter}}" Width="95"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
@@ -78,22 +78,22 @@
                             <StackPanel>
                                 <Grid Margin="0,0,0,5">
                                     <TextBlock Text="Subtotal:" Foreground="#64748B"/>
-                                    <TextBlock Text="{Binding SubTotal, StringFormat='Rs. {0:N2}'}" Foreground="#0F172A" HorizontalAlignment="Right" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding SubTotal, Converter={StaticResource CurrencyConverter}}" Foreground="#0F172A" HorizontalAlignment="Right" FontWeight="Bold"/>
                                 </Grid>
                                 <Grid Margin="0,0,0,5">
-                                    <TextBlock Text="VAT Tax (18%):" Foreground="#64748B"/>
-                                    <TextBlock Text="{Binding TaxAmount, StringFormat='Rs. {0:N2}'}" Foreground="#0F172A" HorizontalAlignment="Right" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding VatLabel}" Foreground="#64748B"/>
+                                    <TextBlock Text="{Binding TaxAmount, Converter={StaticResource CurrencyConverter}}" Foreground="#0F172A" HorizontalAlignment="Right" FontWeight="Bold"/>
                                 </Grid>
                                 <Separator Background="#E2E8F0" Margin="0,5"/>
                                 <Grid Margin="0,5,0,0">
                                     <TextBlock Text="Grand Total:" Foreground="#0F172A" FontSize="18" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding GrandTotal, StringFormat='Rs. {0:N2}'}" Foreground="#16A34A" FontSize="20" FontWeight="Bold" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="{Binding GrandTotal, Converter={StaticResource CurrencyConverter}}" Foreground="#16A34A" FontSize="20" FontWeight="Bold" HorizontalAlignment="Right"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
                         <!-- Payment Entry -->
-                        <TextBlock Text="Amount Tendered (LKR)" Foreground="#334155" FontSize="12" Margin="0,0,0,5"/>
+                        <TextBlock Text="Amount Tendered" Foreground="#334155" FontSize="12" Margin="0,0,0,5"/>
                         <TextBox Text="{Binding PaidAmount, UpdateSourceTrigger=PropertyChanged}" Height="38" Padding="10,6" FontSize="16" FontWeight="Bold"
                                  Background="White" Foreground="#16A34A" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,0,10"/>
 

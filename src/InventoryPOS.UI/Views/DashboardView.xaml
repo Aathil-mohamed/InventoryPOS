@@ -5,21 +5,21 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Border Padding="20">
             <StackPanel>
-                <TextBlock Text="Executive Dashboard (Sri Lanka)" Foreground="#0F172A" FontSize="24" FontWeight="Bold" Margin="0,0,0,20"/>
+                <TextBlock Text="Executive Dashboard" Foreground="#0F172A" FontSize="24" FontWeight="Bold" Margin="0,0,0,20"/>
 
                 <!-- Key Metric Cards -->
                 <UniformGrid Columns="4" Margin="0,0,0,20">
                     <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,0,8,0">
                         <StackPanel>
                             <TextBlock Text="TODAY'S SALES" Foreground="#64748B" FontSize="11" FontWeight="Bold"/>
-                            <TextBlock Text="{Binding TodaySales, StringFormat='Rs. {0:N2}'}" Foreground="#0284C7" FontSize="22" FontWeight="Bold" Margin="0,6,0,0"/>
+                            <TextBlock Text="{Binding TodaySales, Converter={StaticResource CurrencyConverter}}" Foreground="#0284C7" FontSize="22" FontWeight="Bold" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
 
                     <Border Background="White" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="18" Margin="4,0,4,0">
                         <StackPanel>
                             <TextBlock Text="MONTHLY REVENUE" Foreground="#64748B" FontSize="11" FontWeight="Bold"/>
-                            <TextBlock Text="{Binding MonthlySales, StringFormat='Rs. {0:N2}'}" Foreground="#16A34A" FontSize="22" FontWeight="Bold" Margin="0,6,0,0"/>
+                            <TextBlock Text="{Binding MonthlySales, Converter={StaticResource CurrencyConverter}}" Foreground="#16A34A" FontSize="22" FontWeight="Bold" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
 
@@ -68,7 +68,7 @@
                                       Background="Transparent" RowBackground="White" Foreground="#0F172A" HeadersVisibility="Column" GridLinesVisibility="Horizontal">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Invoice #" Binding="{Binding InvoiceNumber}" Width="*"/>
-                                    <DataGridTextColumn Header="Total (LKR)" Binding="{Binding GrandTotal, StringFormat='Rs. {0:N2}'}" Width="120"/>
+                                    <DataGridTextColumn Header="Total" Binding="{Binding GrandTotal, Converter={StaticResource CurrencyConverter}}" Width="120"/>
                                     <DataGridTextColumn Header="Date" Binding="{Binding CreatedAt, StringFormat={}{0:g}}" Width="130"/>
                                 </DataGrid.Columns>
                             </DataGrid>

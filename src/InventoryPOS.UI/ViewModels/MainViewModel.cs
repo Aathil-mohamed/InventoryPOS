@@ -11,6 +11,11 @@ public partial class MainViewModel : ObservableObject
     private readonly IUnitOfWork _unitOfWork;
     private readonly IBarcodeService _barcodeService;
     private readonly IAuthenticationService _authService;
+    private readonly ISaleService _saleService;
+    private readonly IProductService _productService;
+    private readonly ICustomerService _customerService;
+    private readonly ISettingsService _settingsService;
+    private readonly IInventoryService _inventoryService;
 
     [ObservableProperty]
     private User _currentUser;
@@ -22,16 +27,30 @@ public partial class MainViewModel : ObservableObject
     public PosViewModel PosVM { get; }
     public ProductManagementViewModel ProductVM { get; }
 
-    public MainViewModel(IUnitOfWork unitOfWork, IBarcodeService barcodeService, IAuthenticationService authService, User currentUser)
+    public MainViewModel(
+        IUnitOfWork unitOfWork,
+        IBarcodeService barcodeService,
+        IAuthenticationService authService,
+        ISaleService saleService,
+        IProductService productService,
+        ICustomerService customerService,
+        ISettingsService settingsService,
+        IInventoryService inventoryService,
+        User currentUser)
     {
         _unitOfWork = unitOfWork;
         _barcodeService = barcodeService;
         _authService = authService;
+        _saleService = saleService;
+        _productService = productService;
+        _customerService = customerService;
+        _settingsService = settingsService;
+        _inventoryService = inventoryService;
         _currentUser = currentUser;
 
-        DashboardVM = new DashboardViewModel(_unitOfWork);
-        PosVM = new PosViewModel(_unitOfWork, _barcodeService, _currentUser);
-        ProductVM = new ProductManagementViewModel(_unitOfWork);
+        DashboardVM = new DashboardViewModel(_unitOfWork, _saleService, _inventoryService);
+        PosVM = new PosViewModel(_saleService, _productService, _customerService, _settingsService, _barcodeService, _unitOfWork, _currentUser);
+        ProductVM = new ProductManagementViewModel(_productService, _unitOfWork);
 
         _currentView = DashboardVM;
     }

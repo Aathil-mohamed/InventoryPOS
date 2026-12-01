@@ -3,11 +3,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using InventoryPOS.Application.Interfaces;
 using InventoryPOS.Domain.Entities;
+using InventoryPOS.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
 
 namespace InventoryPOS.UI.ViewModels;
 
 public partial class ProductManagementViewModel : ObservableObject
 {
+    private readonly IProductService _productService;
     private readonly IUnitOfWork _unitOfWork;
 
     [ObservableProperty]
@@ -41,8 +44,9 @@ public partial class ProductManagementViewModel : ObservableObject
     [ObservableProperty] private Supplier? _selectedSupplier;
     [ObservableProperty] private string _statusMessage = string.Empty;
 
-    public ProductManagementViewModel(IUnitOfWork unitOfWork)
+    public ProductManagementViewModel(IProductService productService, IUnitOfWork unitOfWork)
     {
+        _productService = productService;
         _unitOfWork = unitOfWork;
         _ = LoadDataAsync();
     }
@@ -53,13 +57,13 @@ public partial class ProductManagementViewModel : ObservableObject
         var productList = await _unitOfWork.Products.GetAllAsync();
         Products = new ObservableCollection<Product>(productList);
 
-        var catList = await _unitOfWork.Categories.GetAllAsync();
+        var catList = await _productService.GetCategoriesAsync();
         Categories = new ObservableCollection<Category>(catList);
 
-        var brandList = await _unitOfWork.Brands.GetAllAsync();
+        var brandList = await _productService.GetBrandsAsync();
         Brands = new ObservableCollection<Brand>(brandList);
 
-        var suppList = await _unitOfWork.Suppliers.GetAllAsync();
+        var suppList = await _productService.GetSuppliersAsync();
         Suppliers = new ObservableCollection<Supplier>(suppList);
     }
 
@@ -76,8 +80,7 @@ public partial class ProductManagementViewModel : ObservableObject
         {
             if (SelectedProduct == null)
             {
-                // New Product
-                var product = new Product
+                var createDto = new CreateProductDto
                 {
                     Name = Name,
                     SKU = SkuCode,
@@ -91,30 +94,37 @@ public partial class ProductManagementViewModel : ObservableObject
                     SupplierId = SelectedSupplier?.Id
                 };
 
-                await _unitOfWork.Products.AddAsync(product);
+                await _productService.CreateProductAsync(createDto);
                 StatusMessage = "Product created successfully!";
             }
             else
             {
-                // Update Existing
-                SelectedProduct.Name = Name;
-                SelectedProduct.SKU = SkuCode;
-                SelectedProduct.Barcode = Barcode;
-                SelectedProduct.CostPrice = CostPrice;
-                SelectedProduct.SellingPrice = SellingPrice;
-                SelectedProduct.CurrentStock = CurrentStock;
-                SelectedProduct.ReorderLevel = ReorderLevel;
-                SelectedProduct.CategoryId = SelectedCategory.Id;
-                SelectedProduct.BrandId = SelectedBrand?.Id;
-                SelectedProduct.SupplierId = SelectedSupplier?.Id;
+                var updateDto = new UpdateProductDto
+                {
+                    Id = SelectedProduct.Id,
+                    Name = Name,
+                    SKU = SkuCode,
+                    Barcode = Barcode,
+                    CostPrice = CostPrice,
+                    SellingPrice = SellingPrice,
+                    CurrentStock = CurrentStock,
+                    ReorderLevel = ReorderLevel,
+                    CategoryId = SelectedCategory.Id,
+                    BrandId = SelectedBrand?.Id,
+                    SupplierId = SelectedSupplier?.Id,
+                    RowVersion = SelectedProduct.RowVersion
+                };
 
-                _unitOfWork.Products.Update(SelectedProduct);
+                await _productService.UpdateProductAsync(updateDto);
                 StatusMessage = "Product updated successfully!";
             }
 
-            await _unitOfWork.SaveChangesAsync();
             await LoadDataAsync();
             ClearForm();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            StatusMessage = "The product was updated by another user. Please refresh and try again.";
         }
         catch (Exception ex)
         {

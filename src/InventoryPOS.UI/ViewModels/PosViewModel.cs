@@ -5,6 +5,7 @@ using InventoryPOS.Application.Interfaces;
 using InventoryPOS.Domain.Entities;
 using InventoryPOS.Domain.Enums;
 using InventoryPOS.Infrastructure.Services;
+using InventoryPOS.Shared.DTOs;
 
 namespace InventoryPOS.UI.ViewModels;
 
@@ -35,8 +36,12 @@ public partial class CartItemViewModel : ObservableObject
 
 public partial class PosViewModel : ObservableObject
 {
-    private readonly IUnitOfWork _unitOfWork;
+    private readonly ISaleService _saleService;
+    private readonly IProductService _productService;
+    private readonly ICustomerService _customerService;
+    private readonly ISettingsService _settingsService;
     private readonly IBarcodeService _barcodeService;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly User _currentUser;
 
     [ObservableProperty]
@@ -73,15 +78,29 @@ public partial class PosViewModel : ObservableObject
     private decimal _changeAmount;
 
     [ObservableProperty]
+    private string _vatLabel = "VAT Tax:";
+
+    [ObservableProperty]
     private PaymentMethod _selectedPaymentMethod = PaymentMethod.Cash;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
-    public PosViewModel(IUnitOfWork unitOfWork, IBarcodeService barcodeService, User currentUser)
+    public PosViewModel(
+        ISaleService saleService,
+        IProductService productService,
+        ICustomerService customerService,
+        ISettingsService settingsService,
+        IBarcodeService barcodeService,
+        IUnitOfWork unitOfWork,
+        User currentUser)
     {
-        _unitOfWork = unitOfWork;
+        _saleService = saleService;
+        _productService = productService;
+        _customerService = customerService;
+        _settingsService = settingsService;
         _barcodeService = barcodeService;
+        _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _ = InitializeAsync();
     }
@@ -94,6 +113,10 @@ public partial class PosViewModel : ObservableObject
         var customerList = await _unitOfWork.Customers.GetAllAsync();
         Customers = new ObservableCollection<Customer>(customerList);
         SelectedCustomer = Customers.FirstOrDefault(c => c.FullName.Contains("Walk-in"));
+
+        var vatRate = await _settingsService.GetVatRateAsync();
+        VatLabel = vatRate > 0 ? $"VAT Tax ({vatRate * 100:0.#}%):" : "VAT Tax:";
+        RecalculateTotals();
     }
 
     [RelayCommand]
@@ -142,7 +165,7 @@ public partial class PosViewModel : ObservableObject
     private void RecalculateTotals()
     {
         SubTotal = CartItems.Sum(i => i.TotalPrice);
-        TaxAmount = SubTotal * 0.18m; // Sri Lanka Standard 18% VAT
+        TaxAmount = SubTotal * _settingsService.VatRate;
         GrandTotal = SubTotal + TaxAmount - DiscountAmount;
         CalculateChange();
     }
@@ -164,75 +187,34 @@ public partial class PosViewModel : ObservableObject
             return;
         }
 
-        if (PaidAmount < GrandTotal && SelectedPaymentMethod != PaymentMethod.CustomerCredit)
+        var request = new CreateSaleRequest
         {
-            StatusMessage = $"Paid amount (${PaidAmount}) is less than total price (${GrandTotal})!";
-            return;
-        }
+            CashierId = _currentUser.Id,
+            CustomerId = SelectedCustomer?.Id,
+            PaymentMethod = SelectedPaymentMethod,
+            PaidAmount = PaidAmount,
+            DiscountAmount = DiscountAmount,
+            Items = CartItems.Select(ci => new CreateSaleItemRequest
+            {
+                ProductId = ci.Product.Id,
+                Quantity = ci.Quantity,
+                UnitPrice = ci.UnitPrice,
+                Discount = ci.Discount
+            }).ToList()
+        };
 
-        try
+        var result = await _saleService.ProcessSaleAsync(request);
+
+        if (result.Success)
         {
-            var sale = new Sale
-            {
-                InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMddHHmmss}",
-                CashierId = _currentUser.Id,
-                CustomerId = SelectedCustomer?.Id,
-                SubTotal = SubTotal,
-                TaxAmount = TaxAmount,
-                DiscountAmount = DiscountAmount,
-                GrandTotal = GrandTotal,
-                PaidAmount = PaidAmount,
-                ChangeAmount = ChangeAmount,
-                PaymentMethod = SelectedPaymentMethod,
-                Status = SaleStatus.Completed,
-                CreatedAt = DateTime.UtcNow
-            };
-
-            foreach (var item in CartItems)
-            {
-                sale.SaleItems.Add(new SaleItem
-                {
-                    ProductId = item.Product.Id,
-                    ProductName = item.Product.Name,
-                    UnitPrice = item.UnitPrice,
-                    Quantity = item.Quantity,
-                    Discount = item.Discount,
-                    TotalPrice = item.TotalPrice
-                });
-
-                // Deduct stock
-                var dbProduct = await _unitOfWork.Products.GetByIdAsync(item.Product.Id);
-                if (dbProduct != null)
-                {
-                    dbProduct.CurrentStock -= item.Quantity;
-                    _unitOfWork.Products.Update(dbProduct);
-
-                    // Add inventory log
-                    await _unitOfWork.InventoryLogs.AddAsync(new InventoryLog
-                    {
-                        ProductId = dbProduct.Id,
-                        QuantityChanged = -item.Quantity,
-                        ResultingStock = dbProduct.CurrentStock,
-                        TransactionType = InventoryTransactionType.SaleDeduction,
-                        ReferenceNumber = sale.InvoiceNumber,
-                        Remarks = $"POS Sale #{sale.InvoiceNumber}"
-                    });
-                }
-            }
-
-            await _unitOfWork.Sales.AddAsync(sale);
-            await _unitOfWork.SaveChangesAsync();
-
-            StatusMessage = $"Sale completed successfully! Invoice: {sale.InvoiceNumber}";
+            StatusMessage = $"Sale completed successfully! Invoice: {result.InvoiceNumber}";
             ClearCart();
             PaidAmount = 0m;
-
-            // Refresh product list
             await InitializeAsync();
         }
-        catch (Exception ex)
+        else
         {
-            StatusMessage = $"Failed to process sale: {ex.Message}";
+            StatusMessage = string.Join("; ", result.Errors);
         }
     }
 }

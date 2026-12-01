@@ -43,7 +43,7 @@ class Program
 
         foreach (var p in products)
         {
-            Console.WriteLine($"   - {p.Name} | SKU: {p.SKU} | Stock: {p.CurrentStock} | Price: ${p.SellingPrice}");
+            Console.WriteLine($"   - {p.Name} | SKU: {p.SKU} | Stock: {p.CurrentStock} | Price: {p.SellingPrice:N2}");
         }
 
         // 4. Test Customers Seeding
