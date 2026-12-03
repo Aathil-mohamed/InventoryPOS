@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using InventoryPOS.Application.Common;
 using InventoryPOS.Domain.Entities;
 using InventoryPOS.Domain.Enums;
@@ -13,38 +12,78 @@ using Xunit;
 
 namespace InventoryPOS.Tests;
 
-public sealed class LocalDbFactAttribute : FactAttribute
+internal static class SqlServerTestConfig
 {
-    private static readonly Lazy<bool> IsLocalDbAvailable = new(CheckLocalDbAvailability);
+    public const string EnvVarName = "INVENTORYPOS_TEST_CONNECTION";
 
-    public LocalDbFactAttribute()
+    public static string BuildTestConnectionString(string databaseName)
     {
-        if (!IsLocalDbAvailable.Value)
+        var envConn = Environment.GetEnvironmentVariable(EnvVarName);
+        if (string.IsNullOrWhiteSpace(envConn))
         {
-            Skip = "SQL Server LocalDB ((localdb)\\MSSQLLocalDB) is not available on this machine.";
+            return $"Server=localhost;Database={databaseName};Trusted_Connection=True;TrustServerCertificate=True;";
+        }
+
+        var builder = new SqlConnectionStringBuilder(envConn)
+        {
+            InitialCatalog = databaseName
+        };
+        return builder.ConnectionString;
+    }
+
+    public static string BuildProbeConnectionString(out string targetServer)
+    {
+        var envConn = Environment.GetEnvironmentVariable(EnvVarName);
+        var baseConn = string.IsNullOrWhiteSpace(envConn)
+            ? "Server=localhost;Database=master;Trusted_Connection=True;TrustServerCertificate=True;"
+            : envConn;
+
+        var builder = new SqlConnectionStringBuilder(baseConn)
+        {
+            InitialCatalog = "master",
+            ConnectTimeout = 2
+        };
+
+        targetServer = string.IsNullOrWhiteSpace(builder.DataSource) ? "localhost" : builder.DataSource;
+        return builder.ConnectionString;
+    }
+}
+
+public sealed class SqlServerFactAttribute : FactAttribute
+{
+    private static readonly Lazy<(bool IsAvailable, string? SkipReason)> ProbeResult = new(CheckSqlServerAvailability);
+
+    public SqlServerFactAttribute()
+    {
+        if (!ProbeResult.Value.IsAvailable)
+        {
+            Skip = ProbeResult.Value.SkipReason;
         }
     }
 
-    private static bool CheckLocalDbAvailability()
+    private static (bool IsAvailable, string? SkipReason) CheckSqlServerAvailability()
     {
+        string targetServer = "localhost";
         try
         {
-            using var conn = new SqlConnection("Server=(localdb)\\MSSQLLocalDB;Integrated Security=true;Connection Timeout=2;");
+            var probeConnStr = SqlServerTestConfig.BuildProbeConnectionString(out targetServer);
+            using var conn = new SqlConnection(probeConnStr);
             conn.Open();
-            return true;
+            return (true, null);
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            var reason = $"SQL Server unreachable at '{targetServer}' (from {SqlServerTestConfig.EnvVarName} or default localhost): {ex.Message}";
+            Console.WriteLine($"[SqlServerFact SKIP] {reason}");
+            return (false, reason);
         }
     }
 }
 
-public class LocalDbIntegrationTests : IAsyncLifetime
+public class SqlServerIntegrationTests : IAsyncLifetime
 {
-    private readonly string _databaseName = $"InventoryPOS_IntTest_{Guid.NewGuid():N}";
-    private string ConnectionString =>
-        $"Server=(localdb)\\MSSQLLocalDB;Database={_databaseName};Trusted_Connection=True;TrustServerCertificate=True;";
+    private readonly string _databaseName = $"InventoryPOS_Test_{Guid.NewGuid():N}";
+    private string ConnectionString => SqlServerTestConfig.BuildTestConnectionString(_databaseName);
 
     private DbContextOptions<ApplicationDbContext> CreateOptions() =>
         new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -53,16 +92,8 @@ public class LocalDbIntegrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        // Only migrate if LocalDB is actually reachable (avoid overhead when skipped)
-        try
-        {
-            await using var context = new ApplicationDbContext(CreateOptions());
-            await context.Database.MigrateAsync();
-        }
-        catch
-        {
-            // Ignored when LocalDB is unavailable; tests will be skipped by [LocalDbFact]
-        }
+        await using var context = new ApplicationDbContext(CreateOptions());
+        await context.Database.MigrateAsync();
     }
 
     public async Task DisposeAsync()
@@ -74,11 +105,11 @@ public class LocalDbIntegrationTests : IAsyncLifetime
         }
         catch
         {
-            // Ignored if LocalDB is unavailable
+            // Ignore cleanup errors if the database was never created
         }
     }
 
-    [LocalDbFact]
+    [SqlServerFact]
     public async Task ProcessSaleAsync_20ParallelCalls_GeneratesUniqueInvoiceNumbers()
     {
         // Arrange: Seed cashier, category, settings, and 20 distinct products so parallel calls
@@ -172,19 +203,17 @@ public class LocalDbIntegrationTests : IAsyncLifetime
         Assert.Equal(20, uniqueInvoices.Count);
     }
 
-    [LocalDbFact]
+    [SqlServerFact]
     public async Task UpdateProductAsync_RealRowVersionConflict_ReturnsFailureResult()
     {
-        // Arrange: Seed a category and product in SQL Server LocalDB
+        // Arrange: Seed a category and product in SQL Server
         int productId;
-        int categoryId;
 
         await using (var seedContext = new ApplicationDbContext(CreateOptions()))
         {
             var category = new Category { Name = "Concurrency Category" };
             await seedContext.Categories.AddAsync(category);
             await seedContext.SaveChangesAsync();
-            categoryId = category.Id;
 
             var product = new Product
             {
@@ -195,7 +224,7 @@ public class LocalDbIntegrationTests : IAsyncLifetime
                 SellingPrice = 30m,
                 CurrentStock = 20,
                 ReorderLevel = 5,
-                CategoryId = categoryId
+                CategoryId = category.Id
             };
             await seedContext.Products.AddAsync(product);
             await seedContext.SaveChangesAsync();
