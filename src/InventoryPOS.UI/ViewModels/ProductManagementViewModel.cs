@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using InventoryPOS.Application.Interfaces;
 using InventoryPOS.Domain.Entities;
 using InventoryPOS.Shared.DTOs;
-using Microsoft.EntityFrameworkCore;
 
 namespace InventoryPOS.UI.ViewModels;
 
@@ -14,7 +13,7 @@ public partial class ProductManagementViewModel : ObservableObject
     private readonly IUnitOfWork _unitOfWork;
 
     [ObservableProperty]
-    private ObservableCollection<Product> _products = new();
+    private ObservableCollection<ProductDto> _products = new();
 
     [ObservableProperty]
     private ObservableCollection<Category> _categories = new();
@@ -26,7 +25,7 @@ public partial class ProductManagementViewModel : ObservableObject
     private ObservableCollection<Supplier> _suppliers = new();
 
     [ObservableProperty]
-    private Product? _selectedProduct;
+    private ProductDto? _selectedProduct;
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -54,8 +53,8 @@ public partial class ProductManagementViewModel : ObservableObject
     [RelayCommand]
     public async Task LoadDataAsync()
     {
-        var productList = await _unitOfWork.Products.GetAllAsync();
-        Products = new ObservableCollection<Product>(productList);
+        var productList = await _productService.GetAllProductsAsync();
+        Products = new ObservableCollection<ProductDto>(productList);
 
         var catList = await _productService.GetCategoriesAsync();
         Categories = new ObservableCollection<Category>(catList);
@@ -76,59 +75,59 @@ public partial class ProductManagementViewModel : ObservableObject
             return;
         }
 
-        try
+        ServiceResult<ProductDto> result;
+        string successMessage;
+
+        if (SelectedProduct == null)
         {
-            if (SelectedProduct == null)
+            var createDto = new CreateProductDto
             {
-                var createDto = new CreateProductDto
-                {
-                    Name = Name,
-                    SKU = SkuCode,
-                    Barcode = string.IsNullOrWhiteSpace(Barcode) ? SkuCode : Barcode,
-                    CostPrice = CostPrice,
-                    SellingPrice = SellingPrice,
-                    CurrentStock = CurrentStock,
-                    ReorderLevel = ReorderLevel,
-                    CategoryId = SelectedCategory.Id,
-                    BrandId = SelectedBrand?.Id,
-                    SupplierId = SelectedSupplier?.Id
-                };
+                Name = Name,
+                SKU = SkuCode,
+                Barcode = string.IsNullOrWhiteSpace(Barcode) ? SkuCode : Barcode,
+                CostPrice = CostPrice,
+                SellingPrice = SellingPrice,
+                CurrentStock = CurrentStock,
+                ReorderLevel = ReorderLevel,
+                CategoryId = SelectedCategory.Id,
+                BrandId = SelectedBrand?.Id,
+                SupplierId = SelectedSupplier?.Id
+            };
 
-                await _productService.CreateProductAsync(createDto);
-                StatusMessage = "Product created successfully!";
-            }
-            else
+            result = await _productService.CreateProductAsync(createDto);
+            successMessage = "Product created successfully!";
+        }
+        else
+        {
+            var updateDto = new UpdateProductDto
             {
-                var updateDto = new UpdateProductDto
-                {
-                    Id = SelectedProduct.Id,
-                    Name = Name,
-                    SKU = SkuCode,
-                    Barcode = Barcode,
-                    CostPrice = CostPrice,
-                    SellingPrice = SellingPrice,
-                    CurrentStock = CurrentStock,
-                    ReorderLevel = ReorderLevel,
-                    CategoryId = SelectedCategory.Id,
-                    BrandId = SelectedBrand?.Id,
-                    SupplierId = SelectedSupplier?.Id,
-                    RowVersion = SelectedProduct.RowVersion
-                };
+                Id = SelectedProduct.Id,
+                Name = Name,
+                SKU = SkuCode,
+                Barcode = Barcode,
+                CostPrice = CostPrice,
+                SellingPrice = SellingPrice,
+                CurrentStock = CurrentStock,
+                ReorderLevel = ReorderLevel,
+                CategoryId = SelectedCategory.Id,
+                BrandId = SelectedBrand?.Id,
+                SupplierId = SelectedSupplier?.Id,
+                RowVersion = SelectedProduct.RowVersion
+            };
 
-                await _productService.UpdateProductAsync(updateDto);
-                StatusMessage = "Product updated successfully!";
-            }
+            result = await _productService.UpdateProductAsync(updateDto);
+            successMessage = "Product updated successfully!";
+        }
 
+        if (result.Success)
+        {
+            StatusMessage = successMessage;
             await LoadDataAsync();
             ClearForm();
         }
-        catch (DbUpdateConcurrencyException)
+        else
         {
-            StatusMessage = "The product was updated by another user. Please refresh and try again.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = $"Error saving product: {ex.Message}";
+            StatusMessage = string.Join("; ", result.Errors);
         }
     }
 
@@ -148,7 +147,7 @@ public partial class ProductManagementViewModel : ObservableObject
         SelectedSupplier = null;
     }
 
-    partial void OnSelectedProductChanged(Product? value)
+    partial void OnSelectedProductChanged(ProductDto? value)
     {
         if (value != null)
         {

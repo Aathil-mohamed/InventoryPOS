@@ -10,6 +10,7 @@ public interface IRepository<T> where T : BaseEntity
     Task<IEnumerable<T>> FindAsync(Expression<Func<T, bool>> predicate);
     Task AddAsync(T entity);
     void Update(T entity);
+    void SetOriginalValue<TProperty>(T entity, string propertyName, TProperty value);
     void Delete(T entity);
 }
 

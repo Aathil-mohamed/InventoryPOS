@@ -42,6 +42,11 @@ public class Repository<T> : IRepository<T> where T : BaseEntity
         _context.Set<T>().Update(entity);
     }
 
+    public void SetOriginalValue<TProperty>(T entity, string propertyName, TProperty value)
+    {
+        _context.Entry(entity).Property(propertyName).OriginalValue = value;
+    }
+
     public void Delete(T entity)
     {
         entity.IsDeleted = true;

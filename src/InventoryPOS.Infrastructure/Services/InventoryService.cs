@@ -3,6 +3,7 @@ using InventoryPOS.Application.Interfaces;
 using InventoryPOS.Application.Validators;
 using InventoryPOS.Domain.Entities;
 using InventoryPOS.Shared.DTOs;
+using Microsoft.EntityFrameworkCore;
 
 namespace InventoryPOS.Infrastructure.Services;
 
@@ -62,40 +63,53 @@ public class InventoryService : IInventoryService
         return products.Count(p => p.CurrentStock <= p.ReorderLevel);
     }
 
-    public async Task AdjustStockAsync(StockAdjustmentDto dto, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult> AdjustStockAsync(StockAdjustmentDto dto, CancellationToken cancellationToken = default)
     {
         var validationResult = await _adjustmentValidator.ValidateAsync(dto, cancellationToken);
         if (!validationResult.IsValid)
         {
-            throw new ValidationException(validationResult.Errors);
+            return ServiceResult.Failed(validationResult.Errors.Select(e => e.ErrorMessage));
         }
 
-        var product = await _unitOfWork.Products.GetByIdAsync(dto.ProductId);
-        if (product == null)
+        try
         {
-            throw new KeyNotFoundException($"Product with ID {dto.ProductId} was not found.");
+            var product = await _unitOfWork.Products.GetByIdAsync(dto.ProductId);
+            if (product == null)
+            {
+                return ServiceResult.Failed($"Product with ID {dto.ProductId} was not found.");
+            }
+
+            int newStock = product.CurrentStock + dto.QuantityChanged;
+            if (newStock < 0)
+            {
+                return ServiceResult.Failed($"Cannot adjust stock below zero. Current: {product.CurrentStock}, Adjustment: {dto.QuantityChanged}.");
+            }
+
+            product.CurrentStock = newStock;
+            _unitOfWork.Products.Update(product);
+
+            var log = new InventoryLog
+            {
+                ProductId = product.Id,
+                QuantityChanged = dto.QuantityChanged,
+                ResultingStock = newStock,
+                TransactionType = dto.TransactionType,
+                ReferenceNumber = dto.ReferenceNumber,
+                Remarks = dto.Remarks
+            };
+
+            await _unitOfWork.InventoryLogs.AddAsync(log);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            return ServiceResult.Succeeded();
         }
-
-        int newStock = product.CurrentStock + dto.QuantityChanged;
-        if (newStock < 0)
+        catch (DbUpdateConcurrencyException)
         {
-            throw new InvalidOperationException($"Cannot adjust stock below zero. Current: {product.CurrentStock}, Adjustment: {dto.QuantityChanged}.");
+            return ServiceResult.Failed("The product stock was modified by another concurrent transaction. Please refresh and try again.");
         }
-
-        product.CurrentStock = newStock;
-        _unitOfWork.Products.Update(product);
-
-        var log = new InventoryLog
+        catch (Exception ex)
         {
-            ProductId = product.Id,
-            QuantityChanged = dto.QuantityChanged,
-            ResultingStock = newStock,
-            TransactionType = dto.TransactionType,
-            ReferenceNumber = dto.ReferenceNumber,
-            Remarks = dto.Remarks
-        };
-
-        await _unitOfWork.InventoryLogs.AddAsync(log);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return ServiceResult.Failed($"Error adjusting stock: {ex.Message}");
+        }
     }
 }

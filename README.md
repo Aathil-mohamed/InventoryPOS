@@ -123,6 +123,9 @@ dotnet run
 > - Creates the `InventoryPOS_Db` database
 > - Applies all migrations
 > - Seeds default users, categories, brands, suppliers, and sample products
+> - Seeds `Store`, `Tax` (`VatRate`), and `Currency` (`CurrencySymbol`) settings from `appsettings.json` into the `SystemSettings` table.
+>
+> **Note:** `appsettings.json` Store/Tax/Currency values are **first-run seed defaults only** — once seeded, the `SystemSetting` database table is the single source of truth.
 
 ### 5. Login with Default Credentials
 

@@ -21,20 +21,18 @@ public class CreateSaleItemRequest
     public decimal Discount { get; set; }
 }
 
-public class ProcessSaleResult
+public class ProcessSaleResult : ServiceResult
 {
-    public bool Success { get; set; }
     public string? InvoiceNumber { get; set; }
-    public List<string> Errors { get; set; } = new();
     public int? SaleId { get; set; }
 
     public static ProcessSaleResult Succeeded(string invoiceNumber, int? saleId = null) =>
         new() { Success = true, InvoiceNumber = invoiceNumber, SaleId = saleId };
 
-    public static ProcessSaleResult Failed(params string[] errors) =>
+    public new static ProcessSaleResult Failed(params string[] errors) =>
         new() { Success = false, Errors = errors.ToList() };
 
-    public static ProcessSaleResult Failed(IEnumerable<string> errors) =>
+    public new static ProcessSaleResult Failed(IEnumerable<string> errors) =>
         new() { Success = false, Errors = errors.ToList() };
 }
 

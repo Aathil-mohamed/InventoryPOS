@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- Referenced solely for shared Domain enums (PaymentMethod, SaleStatus, InventoryTransactionType).
+         DTOs in InventoryPOS.Shared must never expose Domain entities. -->
     <ProjectReference Include="..\InventoryPOS.Domain\InventoryPOS.Domain.csproj" />
   </ItemGroup>
 
